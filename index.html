@@ -2,38 +2,55 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tes MIDI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modul Sampling</title>
 <style>
-body{font-family:sans-serif;background:#111;color:#fff;text-align:center;padding:20px}
-button{font-size:20px;padding:15px 30px;border-radius:10px;border:0;background:#2ea043;color:#fff}
-#log{text-align:left;background:#222;padding:15px;border-radius:10px;min-height:200px;white-space:pre-wrap}
+body{font-family:sans-serif;text-align:center;padding:20px;background:#111;color:#fff}
+button{font-size:20px;padding:15px 30px;background:#1db954;color:#fff;border:0;border-radius:10px}
+#log{margin-top:20px;background:#222;padding:15px;border-radius:10px;min-height:150px;text-align:left;white-space:pre-wrap}
 </style>
 </head>
 <body>
-<h1>Tes MIDI</h1>
+<h1>Modul Sampling</h1>
 <button id="btn">Hubungkan MIDI</button>
 <p id="status">Belum terhubung</p>
 <div id="log"></div>
 <script>
+let audio=null;
 const log=document.getElementById('log');
-const status=document.getElementById('status');
-function tulis(t){log.textContent=t+"\n"+log.textContent;}
+const statusEl=document.getElementById('status');
+function tulis(t){log.textContent=t+'\n'+log.textContent;}
+function bunyi(note){
+  if(!audio) return;
+  const freq=440*Math.pow(2,(note-69)/12);
+  const osc=audio.createOscillator();
+  const gain=audio.createGain();
+  osc.type='triangle';
+  osc.frequency.value=freq;
+  gain.gain.setValueAtTime(0.5,audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+1.5);
+  osc.connect(gain); gain.connect(audio.destination);
+  osc.start(); osc.stop(audio.currentTime+1.5);
+}
 document.getElementById('btn').onclick=async()=>{
+  audio=new (window.AudioContext||window.webkitAudioContext)();
+  await audio.resume();
+  bunyi(69);
   try{
     const midi=await navigator.requestMIDIAccess();
-    status.textContent="MIDI terhubung, pencet tutsnya";
-    if(midi.inputs.size===0) tulis("Tidak ada alat MIDI terdeteksi");
-    midi.inputs.forEach(input=>{
-      tulis("Terhubung: "+input.name);
-      input.onmidimessage=e=>{
-        const [s,n,v]=e.data;
-        if((s&0xf0)===0x90&&v>0) tulis("Note ON : "+n+"  velocity "+v);
-        if((s&0xf0)===0x80||((s&0xf0)===0x90&&v===0)) tulis("Note OFF: "+n);
+    statusEl.textContent='Terhubung, pencet tuts ya';
+    for(const input of midi.inputs.values()){
+      tulis('Alat: '+input.name);
+      input.onmidimessage=(e)=>{
+        const [cmd,note,vel]=e.data;
+        if(cmd>=144 && cmd<=159 && vel>0){
+          tulis('Note On: '+note+' Velocity: '+vel);
+          bunyi(note);
+        }
       };
-    });
+    }
   }catch(err){
-    status.textContent="Gagal: "+err.message;
+    statusEl.textContent='Gagal: '+err.message;
   }
 };
 </script>
