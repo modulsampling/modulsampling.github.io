@@ -65,7 +65,6 @@ document.getElementById('sf2').onchange = async (e) => {
     await synth.isReady;
     await ctx.resume();
     log("SF2 siap. Sekarang Hubungkan MIDI.");
-    log("PRESET: " + JSON.stringify(synth.presetList).slice(0, 3000));
   } catch (err) {
     log("ERROR SF2: " + err.message);
   }
@@ -99,10 +98,16 @@ function terima(e) {
     const s = PETA[kunci];
     if (s) {
       aktif[ch] = true;
-      synth.controllerChange(ch, 0, s[0]);
-      synth.controllerChange(ch, 32, s[1]);
+      // Library baca bank kebalik: MSB dia = LSB kita, LSB dia = MSB kita dibagi 2
+      const msbDia = s[1], lsbDia = s[0] >> 1;
+      try { synth.midiChannels[ch].setDrums(s[0] === 63); } catch (err) {}
+      synth.controllerChange(ch, 0, msbDia);
+      synth.controllerChange(ch, 32, lsbDia);
       synth.programChange(ch, s[2]);
-      log("Ch" + (ch+1) + " penanda " + kunci + " -> sampling " + s.join(","));
+      const preset = (synth.presetList || []).find(p =>
+        p.bankMSB === msbDia && p.bankLSB === lsbDia && p.program === s[2]);
+      log("Ch" + (ch+1) + " penanda " + kunci + " -> " +
+          (preset ? preset.name : "TIDAK KETEMU " + s.join(",")));
     } else {
       aktif[ch] = false;
     }
