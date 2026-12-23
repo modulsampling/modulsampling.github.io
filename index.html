@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 7</title>
+<title>Modul Sampling Versi 9</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,10 +11,11 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 7</h2>
+<h2>Modul Sampling Versi 9</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">Pilih File SF2</button>
 <button id="midi">Hubungkan MIDI</button>
+<button id="tampil">Tampilkan Log</button>
 <div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
 
 <script type="module">
@@ -43,8 +44,22 @@ const logEl = document.getElementById('log');
 function log(t){ logEl.textContent += "\n" + t; }
 window.onerror = (m) => log("ERROR: " + m);
 
-let ctx, synth;
-const bank = {}, aktif = {};
+const catatan = [];
+function catat(t){ if (catatan.length < 5000) catatan.push(t); }
+document.getElementById('tampil').onclick = () => {
+  logEl.textContent = catatan.length ? catatan.join("\n") : "Catatan kosong.";
+  catatan.length = 0;
+};
+
+let ctx, synth, midiOut = null;
+const bank = {}, aktif = {}, kunciTerakhir = {}, volumeAsli = {};
+
+function bisukanKeyboard(ch){
+  if (midiOut) midiOut.send([0xB0 | ch, 7, 0]);
+}
+function pulihkanKeyboard(ch){
+  if (midiOut) midiOut.send([0xB0 | ch, 7, volumeAsli[ch] ?? 100]);
+}
 
 document.getElementById('pilih').onclick = () =>
   document.getElementById('sf2').click();
@@ -78,9 +93,14 @@ document.getElementById('midi').onclick = async () => {
     for (const input of akses.inputs.values()) {
       input.onmidimessage = terima;
       jumlah++;
-      log("MIDI nyambung: " + input.name);
+      log("MIDI masuk nyambung: " + input.name);
+    }
+    for (const output of akses.outputs.values()) {
+      midiOut = output;
+      log("MIDI keluar nyambung: " + output.name);
     }
     if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
+    if (!midiOut) log("Tidak ada MIDI keluar, keyboard tidak bisa dibisukan otomatis.");
   } catch (err) {
     log("ERROR MIDI: " + err.message);
   }
@@ -90,29 +110,42 @@ function terima(e) {
   if (!synth) return;
   const [status, d1, d2] = e.data;
   const hi = status & 0xF0, ch = status & 0x0F;
-  if (hi === 0xB0 && d1 === 0)  { (bank[ch] ??= [0,0])[0] = d2; return; }
-  if (hi === 0xB0 && d1 === 32) { (bank[ch] ??= [0,0])[1] = d2; return; }
+  if (hi === 0xB0 && d1 === 0)  { (bank[ch] ??= [null,null])[0] = d2; return; }
+  if (hi === 0xB0 && d1 === 32) { (bank[ch] ??= [null,null])[1] = d2; return; }
+  if (hi === 0xB0 && d1 === 7) {
+    if (d2 > 0) volumeAsli[ch] = d2;
+    if (aktif[ch]) {
+      synth.controllerChange(ch, 7, d2); // SF2 ikut volume style
+      bisukanKeyboard(ch);               // keyboard tetap dibisukan
+      return;
+    }
+  }
   if (hi === 0xC0) {
-    const [msb, lsb] = bank[ch] || [0,0];
-    const kunci = msb + "," + lsb + "," + d1;
-    const s = PETA[kunci];
+    const b = bank[ch] || [null,null];
+    const segar = b[0] !== null && b[1] !== null;
+    const kunci = segar ? b[0] + "," + b[1] + "," + d1 : "tanpa-bank," + d1;
+    const s = segar ? PETA[kunci] : null;
+    bank[ch] = [null,null];
+    kunciTerakhir[ch] = kunci;
     if (s) {
       aktif[ch] = true;
-      // Library baca bank kebalik: MSB dia = LSB kita, LSB dia = MSB kita dibagi 2
+      bisukanKeyboard(ch);
       const msbDia = s[1], lsbDia = s[0] >> 1;
       try { synth.midiChannels[ch].setDrums(s[0] === 63); } catch (err) {}
       synth.controllerChange(ch, 0, msbDia);
       synth.controllerChange(ch, 32, lsbDia);
       synth.programChange(ch, s[2]);
-      const preset = (synth.presetList || []).find(p =>
-        p.bankMSB === msbDia && p.bankLSB === lsbDia && p.program === s[2]);
-      log("Ch" + (ch+1) + " penanda " + kunci + " -> " +
-          (preset ? preset.name : "TIDAK KETEMU " + s.join(",")));
+      catat("Ch" + (ch+1) + " SAMPLING " + kunci + " -> SF2 " + s.join(",") + ", keyboard dibisukan");
     } else {
+      if (aktif[ch]) { synth.controllerChange(ch, 123, 0); pulihkanKeyboard(ch); }
       aktif[ch] = false;
+      catat("Ch" + (ch+1) + " BUKAN sampling " + kunci + " -> PC diam, keyboard bunyi");
     }
     return;
   }
+  if (hi === 0x90 && d2 > 0)
+    catat("Ch" + (ch+1) + " note " + d1 + " vel " + d2 +
+          (aktif[ch] ? " bunyi SF2 " + kunciTerakhir[ch] : " PC diam"));
   if (!aktif[ch]) return;
   if (hi === 0x90 && d2 > 0) synth.noteOn(ch, d1, d2);
   else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) synth.noteOff(ch, d1);
