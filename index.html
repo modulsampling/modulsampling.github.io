@@ -65,6 +65,7 @@ document.getElementById('sf2').onchange = async (e) => {
     await synth.isReady;
     await ctx.resume();
     log("SF2 siap. Sekarang Hubungkan MIDI.");
+    log("PRESET: " + JSON.stringify(synth.presetList).slice(0, 3000));
   } catch (err) {
     log("ERROR SF2: " + err.message);
   }
