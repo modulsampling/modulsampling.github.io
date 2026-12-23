@@ -14,7 +14,7 @@ button{font-size:19px;padding:14px 24px;margin:6px;background:#1db954;color:#fff
 </head>
 <body>
 <h1>Modul Sampling</h1>
-<p>Versi 5</p>
+<p>Versi 6</p>
 <button id="btnSf2">1. Pilih SF2</button>
 <button id="btnMidi">2. Hubungkan MIDI</button>
 <input type="file" id="file" accept=".sf2" style="display:none">
@@ -22,18 +22,19 @@ button{font-size:19px;padding:14px 24px;margin:6px;background:#1db954;color:#fff
 <div id="log"></div>
 <script>
 let audio=null, synth=null, sf2Siap=false, midiSiap=false;
-let terakhir={};
 const log=document.getElementById('log');
 const statusEl=document.getElementById('status');
-function tulis(t){log.textContent=t+'\n'+log.textContent;}
+function tulis(t){log.textContent=(t+'\n'+log.textContent).slice(0,500);}
 async function siapkanAudio(){
   if(synth) return;
   await JSSynth.waitForReady();
-  audio=new (window.AudioContext||window.webkitAudioContext)();
+  audio=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
   await audio.resume();
   synth=new JSSynth.Synthesizer();
   synth.init(audio.sampleRate);
-  const node=synth.createAudioNode(audio,2048);
+  if(synth.setGain) synth.setGain(1.2);
+  if(synth.setPolyphony) synth.setPolyphony(32);
+  const node=synth.createAudioNode(audio,512);
   node.connect(audio.destination);
 }
 document.getElementById('btnSf2').onclick=()=>{
@@ -49,7 +50,6 @@ document.getElementById('file').onchange=async(e)=>{
     const buf=await f.arrayBuffer();
     const id=await synth.loadSFont(buf);
     synth.midiProgramSelect(0,id,0,0);
-    synth.midiProgramSelect(9,id,128,0);
     sf2Siap=true;
     statusEl.textContent='SF2 siap. Sekarang Hubungkan MIDI';
     tulis('SF2 siap dimainkan');
@@ -68,24 +68,13 @@ document.getElementById('btnMidi').onclick=async()=>{
     for(const input of midi.inputs.values()){
       tulis('Alat: '+input.name);
       input.onmidimessage=(e)=>{
-        const [cmd,note,vel]=e.data;
+        const cmd=e.data[0], note=e.data[1], vel=e.data[2];
         const jenis=cmd&0xF0;
+        if(!sf2Siap) return;
         if(jenis===144 && vel>0){
-          const kunci=note+'-'+vel;
-          const sekarang=performance.now();
-          if(terakhir[kunci] && sekarang-terakhir[kunci]<300) return;
-          terakhir[kunci]=sekarang;
-          tulis('Note On: '+note+' Velocity: '+vel);
-          if(sf2Siap){
-            synth.midiNoteOn(0,note,vel);
-            synth.midiNoteOn(9,note,vel);
-          }
-        }
-        if(jenis===128 || (jenis===144 && vel===0)){
-          if(sf2Siap){
-            synth.midiNoteOff(0,note);
-            synth.midiNoteOff(9,note);
-          }
+          synth.midiNoteOn(0,note,vel);
+        }else if(jenis===128 || (jenis===144 && vel===0)){
+          synth.midiNoteOff(0,note);
         }
       };
     }
