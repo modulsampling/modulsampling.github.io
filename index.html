@@ -1,1 +1,41 @@
-<!doctype html><html lang="id"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tes MIDI</title><body style="font-family:sans-serif;padding:20px"><h2>Tes MIDI Modul Sampling</h2><button id="b" style="font-size:20px;padding:16px">Minta Akses MIDI</button><pre id="o" style="white-space:pre-wrap;font-size:16px"></pre><script>const o=document.getElementById('o');document.getElementById('b').onclick=async()=>{try{const m=await navigator.requestMIDIAccess({sysex:true});o.textContent='AKSES MIDI BERHASIL\n';const show=()=>{o.textContent='AKSES MIDI BERHASIL\nInput:\n';let n=0;m.inputs.forEach(i=>{n++;o.textContent+='- '+i.name+'\n';i.onmidimessage=e=>{o.textContent+='Masuk: '+[...e.data].join(' ')+'\n'}});if(!n)o.textContent+='(belum ada alat MIDI nyambung)\n'};m.onstatechange=show;show()}catch(e){o.textContent='GAGAL: '+e.message}};</script></body></html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tes MIDI</title>
+<style>
+body{font-family:sans-serif;background:#111;color:#fff;text-align:center;padding:20px}
+button{font-size:20px;padding:15px 30px;border-radius:10px;border:0;background:#2ea043;color:#fff}
+#log{text-align:left;background:#222;padding:15px;border-radius:10px;min-height:200px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Tes MIDI</h1>
+<button id="btn">Hubungkan MIDI</button>
+<p id="status">Belum terhubung</p>
+<div id="log"></div>
+<script>
+const log=document.getElementById('log');
+const status=document.getElementById('status');
+function tulis(t){log.textContent=t+"\n"+log.textContent;}
+document.getElementById('btn').onclick=async()=>{
+  try{
+    const midi=await navigator.requestMIDIAccess();
+    status.textContent="MIDI terhubung, pencet tutsnya";
+    if(midi.inputs.size===0) tulis("Tidak ada alat MIDI terdeteksi");
+    midi.inputs.forEach(input=>{
+      tulis("Terhubung: "+input.name);
+      input.onmidimessage=e=>{
+        const [s,n,v]=e.data;
+        if((s&0xf0)===0x90&&v>0) tulis("Note ON : "+n+"  velocity "+v);
+        if((s&0xf0)===0x80||((s&0xf0)===0x90&&v===0)) tulis("Note OFF: "+n);
+      };
+    });
+  }catch(err){
+    status.textContent="Gagal: "+err.message;
+  }
+};
+</script>
+</body>
+</html>
