@@ -12,12 +12,14 @@ button{font-size:20px;padding:15px 30px;background:#1db954;color:#fff;border:0;b
 </head>
 <body>
 <h1>Modul Sampling</h1>
+<p>Versi 4</p>
 <button id="btn">Hubungkan MIDI</button>
 <p id="status">Belum terhubung</p>
 <div id="log"></div>
 <script>
 let audio=null;
 let terakhir={};
+let sudah=false;
 const log=document.getElementById('log');
 const statusEl=document.getElementById('status');
 function tulis(t){log.textContent=t+'\n'+log.textContent;}
@@ -34,6 +36,8 @@ function bunyi(note){
   osc.start(); osc.stop(audio.currentTime+1.5);
 }
 document.getElementById('btn').onclick=async()=>{
+  if(sudah) return;
+  sudah=true;
   audio=new (window.AudioContext||window.webkitAudioContext)();
   await audio.resume();
   bunyi(69);
@@ -47,7 +51,7 @@ document.getElementById('btn').onclick=async()=>{
         if(cmd>=144 && cmd<=159 && vel>0){
           const kunci=note+'-'+vel;
           const sekarang=performance.now();
-          if(terakhir[kunci] && sekarang-terakhir[kunci]<80) return;
+          if(terakhir[kunci] && sekarang-terakhir[kunci]<300) return;
           terakhir[kunci]=sekarang;
           tulis('Note On: '+note+' Velocity: '+vel);
           bunyi(note);
