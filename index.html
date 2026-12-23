@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 9</title>
+<title>Modul Sampling Versi 10</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 9</h2>
+<h2>Modul Sampling Versi 10</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">Pilih File SF2</button>
 <button id="midi">Hubungkan MIDI</button>
@@ -33,12 +33,12 @@ const PETA = {
  "64,0,96":[63,0,15],  "64,0,97":[63,0,16],  "64,0,98":[63,0,20],
  "64,0,99":[63,0,21],  "64,0,100":[63,0,23], "64,0,112":[63,0,27],
  "64,0,113":[63,8,4],  "64,0,114":[63,8,6],  "64,0,115":[63,8,7],
- "0,96,112":[63,8,8],  "0,97,112":[63,8,9],  "0,98,112":[63,8,10],
- "0,99,112":[63,8,11], "0,100,112":[63,8,12],"0,97,104":[63,8,13],
+ "0,97,104":[63,8,13],
  "0,96,105":[63,8,15], "0,97,105":[63,8,16], "0,98,105":[63,8,17],
  "0,96,107":[63,8,18], "0,97,107":[63,8,19], "0,96,115":[63,8,20],
  "0,97,114":[63,8,21], "0,64,117":[63,8,22], "0,64,118":[63,8,28]
 };
+const PENGECUALIAN = { "64,0,34":"thunder", "64,0,35":"wind", "64,0,89":"burst" };
 
 const logEl = document.getElementById('log');
 function log(t){ logEl.textContent += "\n" + t; }
@@ -59,6 +59,14 @@ function bisukanKeyboard(ch){
 }
 function pulihkanKeyboard(ch){
   if (midiOut) midiOut.send([0xB0 | ch, 7, volumeAsli[ch] ?? 100]);
+}
+function resetSemua(){
+  for (let ch = 0; ch < 16; ch++){
+    if (aktif[ch] && synth) synth.controllerChange(ch, 123, 0);
+    if (aktif[ch]) pulihkanKeyboard(ch);
+    aktif[ch] = false;
+    bank[ch] = [null,null];
+  }
 }
 
 document.getElementById('pilih').onclick = () =>
@@ -96,9 +104,10 @@ document.getElementById('midi').onclick = async () => {
       log("MIDI masuk nyambung: " + input.name);
     }
     for (const output of akses.outputs.values()) {
-      midiOut = output;
-      log("MIDI keluar nyambung: " + output.name);
+      if (!midiOut) midiOut = output;
+      log("MIDI keluar terdeteksi: " + output.name);
     }
+    if (midiOut) log("MIDI keluar yang dipakai: " + midiOut.name);
     if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
     if (!midiOut) log("Tidak ada MIDI keluar, keyboard tidak bisa dibisukan otomatis.");
   } catch (err) {
@@ -109,14 +118,15 @@ document.getElementById('midi').onclick = async () => {
 function terima(e) {
   if (!synth) return;
   const [status, d1, d2] = e.data;
+  if (status === 0xFA || status === 0xFC) { resetSemua(); catat("Style " + (status === 0xFA ? "START" : "STOP") + ", semua channel direset"); return; }
   const hi = status & 0xF0, ch = status & 0x0F;
   if (hi === 0xB0 && d1 === 0)  { (bank[ch] ??= [null,null])[0] = d2; return; }
   if (hi === 0xB0 && d1 === 32) { (bank[ch] ??= [null,null])[1] = d2; return; }
   if (hi === 0xB0 && d1 === 7) {
     if (d2 > 0) volumeAsli[ch] = d2;
     if (aktif[ch]) {
-      synth.controllerChange(ch, 7, d2); // SF2 ikut volume style
-      bisukanKeyboard(ch);               // keyboard tetap dibisukan
+      synth.controllerChange(ch, 7, d2);
+      bisukanKeyboard(ch);
       return;
     }
   }
@@ -135,11 +145,11 @@ function terima(e) {
       synth.controllerChange(ch, 0, msbDia);
       synth.controllerChange(ch, 32, lsbDia);
       synth.programChange(ch, s[2]);
-      catat("Ch" + (ch+1) + " SAMPLING " + kunci + " -> SF2 " + s.join(",") + ", keyboard dibisukan");
+      catat("Ch" + (ch+1) + " SAMPLING " + kunci + " -> SF2 " + s.join(",") + (PENGECUALIAN[kunci] ? " (" + PENGECUALIAN[kunci] + ")" : "") + ", keyboard dibisukan");
     } else {
       if (aktif[ch]) { synth.controllerChange(ch, 123, 0); pulihkanKeyboard(ch); }
       aktif[ch] = false;
-      catat("Ch" + (ch+1) + " BUKAN sampling " + kunci + " -> PC diam, keyboard bunyi");
+      catat("Ch" + (ch+1) + " BUKAN sampling " + kunci + (PENGECUALIAN[kunci] ? " (" + PENGECUALIAN[kunci] + ", belum ada di PETA)" : "") + " -> PC diam, keyboard bunyi");
     }
     return;
   }
