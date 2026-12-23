@@ -9,12 +9,6 @@ body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 #log{text-align:left;white-space:pre-wrap;background:#222;padding:12px;border-radius:10px;min-height:200px}
 </style>
-<script type="importmap">
-{"imports":{
-"spessasynth_lib":"https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/index.js",
-"spessasynth_core":"https://cdn.jsdelivr.net/npm/spessasynth_core/dist/index.js"
-}}
-</script>
 </head>
 <body>
 <h2>Modul Sampling Versi 7</h2>
@@ -24,9 +18,6 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 <div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
 
 <script type="module">
-import { WorkletSynthesizer } from "spessasynth_lib";
-
-// Penanda (MSB,LSB,PC hitungan 0) -> Sampling asli (MSB,LSB,PC hitungan 0)
 const PETA = {
  "64,0,0":[62,0,2],    "64,0,1":[62,0,4],    "64,0,3":[62,0,7],
  "64,0,16":[62,0,10],  "64,0,32":[62,1,9],   "64,0,35":[62,1,10],
@@ -50,10 +41,10 @@ const PETA = {
 
 const logEl = document.getElementById('log');
 function log(t){ logEl.textContent += "\n" + t; }
+window.onerror = (m) => log("ERROR: " + m);
 
 let ctx, synth;
-const bank = {};   // channel -> [msb, lsb]
-const aktif = {};  // channel -> true kalau voice-nya penanda
+const bank = {}, aktif = {};
 
 document.getElementById('pilih').onclick = () =>
   document.getElementById('sf2').click();
@@ -61,28 +52,38 @@ document.getElementById('pilih').onclick = () =>
 document.getElementById('sf2').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  log("Memuat " + file.name + " ...");
-  ctx = new AudioContext();
-  await ctx.audioWorklet.addModule(
-    "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
-  synth = new WorkletSynthesizer(ctx);
-  synth.connect(ctx.destination);
-  await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
-  await synth.isReady;
-  await ctx.resume();
-  log("SF2 siap. Sekarang Hubungkan MIDI.");
+  try {
+    log("Memuat library ...");
+    const lib = await import("https://esm.sh/spessasynth_lib");
+    log("Memuat " + file.name + " ...");
+    ctx = new AudioContext();
+    await ctx.audioWorklet.addModule(
+      "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
+    synth = new lib.WorkletSynthesizer(ctx);
+    synth.connect(ctx.destination);
+    await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
+    await synth.isReady;
+    await ctx.resume();
+    log("SF2 siap. Sekarang Hubungkan MIDI.");
+  } catch (err) {
+    log("ERROR SF2: " + err.message);
+  }
 };
 
 document.getElementById('midi').onclick = async () => {
-  if (ctx) await ctx.resume();
-  const akses = await navigator.requestMIDIAccess({ sysex: false });
-  let jumlah = 0;
-  for (const input of akses.inputs.values()) {
-    input.onmidimessage = terima;
-    jumlah++;
-    log("MIDI nyambung: " + input.name);
+  try {
+    if (ctx) await ctx.resume();
+    const akses = await navigator.requestMIDIAccess({ sysex: false });
+    let jumlah = 0;
+    for (const input of akses.inputs.values()) {
+      input.onmidimessage = terima;
+      jumlah++;
+      log("MIDI nyambung: " + input.name);
+    }
+    if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
+  } catch (err) {
+    log("ERROR MIDI: " + err.message);
   }
-  if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
 };
 
 function terima(e) {
@@ -112,6 +113,7 @@ function terima(e) {
   else if (hi === 0xB0) synth.controllerChange(ch, d1, d2);
   else if (hi === 0xE0) synth.pitchWheel(ch, (d2 << 7) | d1);
 }
+log("Script jalan. Tombol siap diklik.");
 </script>
 </body>
 </html>
