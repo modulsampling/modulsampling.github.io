@@ -6,60 +6,91 @@
 <title>Modul Sampling</title>
 <style>
 body{font-family:sans-serif;text-align:center;padding:20px;background:#111;color:#fff}
-button{font-size:20px;padding:15px 30px;background:#1db954;color:#fff;border:0;border-radius:10px}
+button{font-size:19px;padding:14px 24px;margin:6px;background:#1db954;color:#fff;border:0;border-radius:10px}
 #log{margin-top:20px;background:#222;padding:15px;border-radius:10px;min-height:150px;text-align:left;white-space:pre-wrap}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/dist/js-synthesizer.min.js"></script>
 </head>
 <body>
 <h1>Modul Sampling</h1>
-<p>Versi 4</p>
-<button id="btn">Hubungkan MIDI</button>
-<p id="status">Belum terhubung</p>
+<p>Versi 5</p>
+<button id="btnSf2">1. Pilih SF2</button>
+<button id="btnMidi">2. Hubungkan MIDI</button>
+<input type="file" id="file" accept=".sf2" style="display:none">
+<p id="status">Pilih SF2 dulu ya</p>
 <div id="log"></div>
 <script>
-let audio=null;
+let audio=null, synth=null, sf2Siap=false, midiSiap=false;
 let terakhir={};
-let sudah=false;
 const log=document.getElementById('log');
 const statusEl=document.getElementById('status');
 function tulis(t){log.textContent=t+'\n'+log.textContent;}
-function bunyi(note){
-  if(!audio) return;
-  const freq=440*Math.pow(2,(note-69)/12);
-  const osc=audio.createOscillator();
-  const gain=audio.createGain();
-  osc.type='triangle';
-  osc.frequency.value=freq;
-  gain.gain.setValueAtTime(0.5,audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+1.5);
-  osc.connect(gain); gain.connect(audio.destination);
-  osc.start(); osc.stop(audio.currentTime+1.5);
-}
-document.getElementById('btn').onclick=async()=>{
-  if(sudah) return;
-  sudah=true;
+async function siapkanAudio(){
+  if(synth) return;
+  await JSSynth.waitForReady();
   audio=new (window.AudioContext||window.webkitAudioContext)();
   await audio.resume();
-  bunyi(69);
+  synth=new JSSynth.Synthesizer();
+  synth.init(audio.sampleRate);
+  const node=synth.createAudioNode(audio,2048);
+  node.connect(audio.destination);
+}
+document.getElementById('btnSf2').onclick=()=>{
+  document.getElementById('file').click();
+};
+document.getElementById('file').onchange=async(e)=>{
+  const f=e.target.files[0];
+  if(!f) return;
   try{
+    statusEl.textContent='Memuat SF2, tunggu ya...';
+    tulis('File: '+f.name);
+    await siapkanAudio();
+    const buf=await f.arrayBuffer();
+    const id=await synth.loadSFont(buf);
+    synth.midiProgramSelect(0,id,0,0);
+    synth.midiProgramSelect(9,id,128,0);
+    sf2Siap=true;
+    statusEl.textContent='SF2 siap. Sekarang Hubungkan MIDI';
+    tulis('SF2 siap dimainkan');
+  }catch(err){
+    statusEl.textContent='SF2 gagal: '+err.message;
+    tulis('Gagal: '+err.message);
+  }
+};
+document.getElementById('btnMidi').onclick=async()=>{
+  if(midiSiap) return;
+  try{
+    await siapkanAudio();
     const midi=await navigator.requestMIDIAccess();
-    statusEl.textContent='Terhubung, pencet tuts ya';
+    midiSiap=true;
+    statusEl.textContent=sf2Siap?'Siap, pencet tuts ya':'MIDI nyambung, SF2 belum dipilih';
     for(const input of midi.inputs.values()){
       tulis('Alat: '+input.name);
       input.onmidimessage=(e)=>{
         const [cmd,note,vel]=e.data;
-        if(cmd>=144 && cmd<=159 && vel>0){
+        const jenis=cmd&0xF0;
+        if(jenis===144 && vel>0){
           const kunci=note+'-'+vel;
           const sekarang=performance.now();
           if(terakhir[kunci] && sekarang-terakhir[kunci]<300) return;
           terakhir[kunci]=sekarang;
           tulis('Note On: '+note+' Velocity: '+vel);
-          bunyi(note);
+          if(sf2Siap){
+            synth.midiNoteOn(0,note,vel);
+            synth.midiNoteOn(9,note,vel);
+          }
+        }
+        if(jenis===128 || (jenis===144 && vel===0)){
+          if(sf2Siap){
+            synth.midiNoteOff(0,note);
+            synth.midiNoteOff(9,note);
+          }
         }
       };
     }
   }catch(err){
-    statusEl.textContent='Gagal: '+err.message;
+    statusEl.textContent='MIDI gagal: '+err.message;
   }
 };
 </script>
