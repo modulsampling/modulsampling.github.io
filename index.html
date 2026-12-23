@@ -17,6 +17,7 @@ button{font-size:20px;padding:15px 30px;background:#1db954;color:#fff;border:0;b
 <div id="log"></div>
 <script>
 let audio=null;
+let terakhir={};
 const log=document.getElementById('log');
 const statusEl=document.getElementById('status');
 function tulis(t){log.textContent=t+'\n'+log.textContent;}
@@ -44,6 +45,10 @@ document.getElementById('btn').onclick=async()=>{
       input.onmidimessage=(e)=>{
         const [cmd,note,vel]=e.data;
         if(cmd>=144 && cmd<=159 && vel>0){
+          const kunci=note+'-'+vel;
+          const sekarang=performance.now();
+          if(terakhir[kunci] && sekarang-terakhir[kunci]<80) return;
+          terakhir[kunci]=sekarang;
           tulis('Note On: '+note+' Velocity: '+vel);
           bunyi(note);
         }
