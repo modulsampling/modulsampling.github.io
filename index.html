@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 16</title>
+<title>Modul Sampling Versi 17</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 16</h2>
+<h2>Modul Sampling Versi 17</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
@@ -42,7 +42,7 @@ document.getElementById('sf2').onchange = async (e) => {
     log("Memuat library ...");
     const lib = await import("https://esm.sh/spessasynth_lib");
     log("Memuat " + file.name + " ...");
-    ctx = new AudioContext();
+    ctx = new AudioContext({ latencyHint: 0, sampleRate: 48000 });
     await ctx.audioWorklet.addModule(
       "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
     synth = new lib.WorkletSynthesizer(ctx);
@@ -50,7 +50,9 @@ document.getElementById('sf2').onchange = async (e) => {
     await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
     await synth.isReady;
     await ctx.resume();
-    log("SF2 siap. Sekarang Hubungkan MIDI.");
+    log("SF2 siap. Delay audio: " +
+      Math.round((ctx.outputLatency || ctx.baseLatency || 0) * 1000) + " ms");
+    log("Sekarang Hubungkan MIDI.");
   } catch (err) {
     log("ERROR SF2: " + err.message);
   }
@@ -97,12 +99,9 @@ function terima(e) {
     return;
   }
   if (!aktif[ch]) return;
-  if (hi === 0x90 && d2 > 0) {
-    synth.noteOn(ch, d1, d2);
-    if (d1 === 57) catat("A2 BUNYI vel " + d2);
-  }
+  if (hi === 0x90 && d2 > 0) synth.noteOn(ch, d1, d2);
   else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
-    if (d1 === 57) { catat("A2 dimatikan keyboard, tak abaikan"); return; }
+    if (d1 === 57) return;
     synth.noteOff(ch, d1);
   }
   else if (hi === 0xB0) synth.controllerChange(ch, d1, d2);
