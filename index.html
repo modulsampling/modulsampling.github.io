@@ -2,167 +2,86 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 10</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modul Sampling</title>
 <style>
-body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
-button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
-#log{text-align:left;white-space:pre-wrap;background:#222;padding:12px;border-radius:10px;min-height:200px}
+body{font-family:sans-serif;text-align:center;padding:20px;background:#111;color:#fff}
+button{font-size:19px;padding:14px 24px;margin:6px;background:#1db954;color:#fff;border:0;border-radius:10px}
+#log{margin-top:20px;background:#222;padding:15px;border-radius:10px;min-height:150px;text-align:left;white-space:pre-wrap}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/externals/libfluidsynth-2.4.6.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/dist/js-synthesizer.min.js"></script>
 </head>
 <body>
-<h2>Modul Sampling Versi 10</h2>
-<input type="file" id="sf2" accept=".sf2" style="display:none">
-<button id="pilih">Pilih File SF2</button>
-<button id="midi">Hubungkan MIDI</button>
-<button id="tampil">Tampilkan Log</button>
-<div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
-
-<script type="module">
-const PETA = {
- "64,0,0":[62,0,2],    "64,0,1":[62,0,4],    "64,0,3":[62,0,7],
- "64,0,16":[62,0,10],  "64,0,32":[62,1,9],   "64,0,35":[62,1,10],
- "64,0,36":[62,12,0],  "64,0,37":[62,12,1],  "64,0,48":[62,12,2],
- "64,0,49":[62,12,3],  "64,0,50":[62,12,4],  "64,0,54":[62,12,5],
- "64,0,55":[62,12,6],  "64,0,64":[62,12,7],  "64,0,65":[62,12,8],
- "64,0,66":[62,12,9],  "64,0,67":[62,12,10], "64,0,68":[62,12,11],
- "64,0,69":[62,12,16], "64,0,70":[62,12,18], "64,0,80":[62,8,30],
- "64,0,81":[63,0,0],   "64,0,82":[63,0,3],   "64,0,83":[63,0,4],
- "64,0,84":[63,0,6],   "64,0,85":[63,0,7],   "64,0,86":[63,0,11],
- "64,0,87":[63,0,12],  "64,0,89":[63,0,13],  "64,0,90":[63,0,14],
- "64,0,96":[63,0,15],  "64,0,97":[63,0,16],  "64,0,98":[63,0,20],
- "64,0,99":[63,0,21],  "64,0,100":[63,0,23], "64,0,112":[63,0,27],
- "64,0,113":[63,8,4],  "64,0,114":[63,8,6],  "64,0,115":[63,8,7],
- "0,97,104":[63,8,13],
- "0,96,105":[63,8,15], "0,97,105":[63,8,16], "0,98,105":[63,8,17],
- "0,96,107":[63,8,18], "0,97,107":[63,8,19], "0,96,115":[63,8,20],
- "0,97,114":[63,8,21], "0,64,117":[63,8,22], "0,64,118":[63,8,28]
+<h1>Modul Sampling</h1>
+<p>Versi 6</p>
+<button id="btnSf2">1. Pilih SF2</button>
+<button id="btnMidi">2. Hubungkan MIDI</button>
+<input type="file" id="file" accept=".sf2" style="display:none">
+<p id="status">Pilih SF2 dulu ya</p>
+<div id="log"></div>
+<script>
+let audio=null, synth=null, sf2Siap=false, midiSiap=false;
+const log=document.getElementById('log');
+const statusEl=document.getElementById('status');
+function tulis(t){log.textContent=(t+'\n'+log.textContent).slice(0,500);}
+async function siapkanAudio(){
+  if(synth) return;
+  await JSSynth.waitForReady();
+  audio=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  await audio.resume();
+  synth=new JSSynth.Synthesizer();
+  synth.init(audio.sampleRate);
+  if(synth.setGain) synth.setGain(1.2);
+  if(synth.setPolyphony) synth.setPolyphony(32);
+  const node=synth.createAudioNode(audio,512);
+  node.connect(audio.destination);
+}
+document.getElementById('btnSf2').onclick=()=>{
+  document.getElementById('file').click();
 };
-const PENGECUALIAN = { "64,0,34":"thunder", "64,0,35":"wind", "64,0,89":"burst" };
-
-const logEl = document.getElementById('log');
-function log(t){ logEl.textContent += "\n" + t; }
-window.onerror = (m) => log("ERROR: " + m);
-
-const catatan = [];
-function catat(t){ if (catatan.length < 5000) catatan.push(t); }
-document.getElementById('tampil').onclick = () => {
-  logEl.textContent = catatan.length ? catatan.join("\n") : "Catatan kosong.";
-  catatan.length = 0;
-};
-
-let ctx, synth, midiOut = null;
-const bank = {}, aktif = {}, kunciTerakhir = {}, volumeAsli = {};
-
-function bisukanKeyboard(ch){
-  if (midiOut) midiOut.send([0xB0 | ch, 7, 0]);
-}
-function pulihkanKeyboard(ch){
-  if (midiOut) midiOut.send([0xB0 | ch, 7, volumeAsli[ch] ?? 100]);
-}
-function resetSemua(){
-  for (let ch = 0; ch < 16; ch++){
-    if (aktif[ch] && synth) synth.controllerChange(ch, 123, 0);
-    if (aktif[ch]) pulihkanKeyboard(ch);
-    aktif[ch] = false;
-    bank[ch] = [null,null];
-  }
-}
-
-document.getElementById('pilih').onclick = () =>
-  document.getElementById('sf2').click();
-
-document.getElementById('sf2').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    log("Memuat library ...");
-    const lib = await import("https://esm.sh/spessasynth_lib");
-    log("Memuat " + file.name + " ...");
-    ctx = new AudioContext();
-    await ctx.audioWorklet.addModule(
-      "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
-    synth = new lib.WorkletSynthesizer(ctx);
-    synth.connect(ctx.destination);
-    await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
-    await synth.isReady;
-    await ctx.resume();
-    log("SF2 siap. Sekarang Hubungkan MIDI.");
-  } catch (err) {
-    log("ERROR SF2: " + err.message);
+document.getElementById('file').onchange=async(e)=>{
+  const f=e.target.files[0];
+  if(!f) return;
+  try{
+    statusEl.textContent='Memuat SF2, tunggu ya...';
+    tulis('File: '+f.name);
+    await siapkanAudio();
+    const buf=await f.arrayBuffer();
+    const id=await synth.loadSFont(buf);
+    synth.midiProgramSelect(0,id,0,0);
+    sf2Siap=true;
+    statusEl.textContent='SF2 siap. Sekarang Hubungkan MIDI';
+    tulis('SF2 siap dimainkan');
+  }catch(err){
+    statusEl.textContent='SF2 gagal: '+err.message;
+    tulis('Gagal: '+err.message);
   }
 };
-
-document.getElementById('midi').onclick = async () => {
-  try {
-    if (ctx) await ctx.resume();
-    const akses = await navigator.requestMIDIAccess({ sysex: false });
-    let jumlah = 0;
-    for (const input of akses.inputs.values()) {
-      input.onmidimessage = terima;
-      jumlah++;
-      log("MIDI masuk nyambung: " + input.name);
+document.getElementById('btnMidi').onclick=async()=>{
+  if(midiSiap) return;
+  try{
+    await siapkanAudio();
+    const midi=await navigator.requestMIDIAccess();
+    midiSiap=true;
+    statusEl.textContent=sf2Siap?'Siap, pencet tuts ya':'MIDI nyambung, SF2 belum dipilih';
+    for(const input of midi.inputs.values()){
+      tulis('Alat: '+input.name);
+      input.onmidimessage=(e)=>{
+        const cmd=e.data[0], note=e.data[1], vel=e.data[2];
+        const jenis=cmd&0xF0;
+        if(!sf2Siap) return;
+        if(jenis===144 && vel>0){
+          synth.midiNoteOn(0,note,vel);
+        }else if(jenis===128 || (jenis===144 && vel===0)){
+          synth.midiNoteOff(0,note);
+        }
+      };
     }
-    for (const output of akses.outputs.values()) {
-      if (!midiOut) midiOut = output;
-      log("MIDI keluar terdeteksi: " + output.name);
-    }
-    if (midiOut) log("MIDI keluar yang dipakai: " + midiOut.name);
-    if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
-    if (!midiOut) log("Tidak ada MIDI keluar, keyboard tidak bisa dibisukan otomatis.");
-  } catch (err) {
-    log("ERROR MIDI: " + err.message);
+  }catch(err){
+    statusEl.textContent='MIDI gagal: '+err.message;
   }
 };
-
-function terima(e) {
-  if (!synth) return;
-  const [status, d1, d2] = e.data;
-  if (status === 0xFA || status === 0xFC) { resetSemua(); catat("Style " + (status === 0xFA ? "START" : "STOP") + ", semua channel direset"); return; }
-  const hi = status & 0xF0, ch = status & 0x0F;
-  if (hi === 0xB0 && d1 === 0)  { (bank[ch] ??= [null,null])[0] = d2; return; }
-  if (hi === 0xB0 && d1 === 32) { (bank[ch] ??= [null,null])[1] = d2; return; }
-  if (hi === 0xB0 && d1 === 7) {
-    if (d2 > 0) volumeAsli[ch] = d2;
-    if (aktif[ch]) {
-      synth.controllerChange(ch, 7, d2);
-      bisukanKeyboard(ch);
-      return;
-    }
-  }
-  if (hi === 0xC0) {
-    const b = bank[ch] || [null,null];
-    const segar = b[0] !== null && b[1] !== null;
-    const kunci = segar ? b[0] + "," + b[1] + "," + d1 : "tanpa-bank," + d1;
-    const s = segar ? PETA[kunci] : null;
-    bank[ch] = [null,null];
-    kunciTerakhir[ch] = kunci;
-    if (s) {
-      aktif[ch] = true;
-      bisukanKeyboard(ch);
-      const msbDia = s[1], lsbDia = s[0] >> 1;
-      try { synth.midiChannels[ch].setDrums(s[0] === 63); } catch (err) {}
-      synth.controllerChange(ch, 0, msbDia);
-      synth.controllerChange(ch, 32, lsbDia);
-      synth.programChange(ch, s[2]);
-      catat("Ch" + (ch+1) + " SAMPLING " + kunci + " -> SF2 " + s.join(",") + (PENGECUALIAN[kunci] ? " (" + PENGECUALIAN[kunci] + ")" : "") + ", keyboard dibisukan");
-    } else {
-      if (aktif[ch]) { synth.controllerChange(ch, 123, 0); pulihkanKeyboard(ch); }
-      aktif[ch] = false;
-      catat("Ch" + (ch+1) + " BUKAN sampling " + kunci + (PENGECUALIAN[kunci] ? " (" + PENGECUALIAN[kunci] + ", belum ada di PETA)" : "") + " -> PC diam, keyboard bunyi");
-    }
-    return;
-  }
-  if (hi === 0x90 && d2 > 0)
-    catat("Ch" + (ch+1) + " note " + d1 + " vel " + d2 +
-          (aktif[ch] ? " bunyi SF2 " + kunciTerakhir[ch] : " PC diam"));
-  if (!aktif[ch]) return;
-  if (hi === 0x90 && d2 > 0) synth.noteOn(ch, d1, d2);
-  else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) synth.noteOff(ch, d1);
-  else if (hi === 0xB0) synth.controllerChange(ch, d1, d2);
-  else if (hi === 0xE0) synth.pitchWheel(ch, (d2 << 7) | d1);
-}
-log("Script jalan. Tombol siap diklik.");
 </script>
 </body>
 </html>
