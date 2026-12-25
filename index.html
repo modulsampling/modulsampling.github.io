@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 19</title>
+<title>Modul Sampling Versi 20</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 19</h2>
+<h2>Modul Sampling Versi 20</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
@@ -42,17 +42,16 @@ document.getElementById('sf2').onchange = async (e) => {
     log("Memuat library ...");
     const lib = await import("https://esm.sh/spessasynth_lib");
     log("Memuat " + file.name + " ...");
-    ctx = new AudioContext({ latencyHint: "interactive" });
+    ctx = new AudioContext({ latencyHint: 0, sampleRate: 96000 });
     await ctx.audioWorklet.addModule(
       "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
     synth = new lib.WorkletSynthesizer(ctx);
     synth.connect(ctx.destination);
     await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
     await synth.isReady;
-    try { synth.setSystemParameter("effectsEnabled", false); } catch (e) {}
-    try { synth.setSystemParameter("voiceCap", 64); } catch (e) {}
     await ctx.resume();
-    log("SF2 siap. Delay audio: " +
+    log("SF2 siap. Sample rate: " + ctx.sampleRate);
+    log("Delay audio: " +
       Math.round((ctx.outputLatency || ctx.baseLatency || 0) * 1000) + " ms");
     log("Sekarang Hubungkan MIDI.");
   } catch (err) {
