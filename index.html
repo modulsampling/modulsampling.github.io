@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 11</title>
+<title>Modul Sampling Versi 12</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 11</h2>
+<h2>Modul Sampling Versi 12</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
@@ -83,7 +83,7 @@ function terima(e) {
   if (hi === 0xC0) {
     const b = bank[ch] || [null,null];
     bank[ch] = [null,null];
-    if (b[0] === 62 || b[0] === 63) {
+    if (b[0] === 62 && b[1] === 0 && d1 === 2) {
       aktif[ch] = true;
       synth.controllerChange(ch, 0, b[0]);
       synth.controllerChange(ch, 32, b[1]);
