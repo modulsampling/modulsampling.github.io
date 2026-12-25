@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 13</title>
+<title>Modul Sampling Versi 14</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 13</h2>
+<h2>Modul Sampling Versi 14</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
@@ -101,7 +101,9 @@ function terima(e) {
   if (!aktif[ch]) return;
   if (hi === 0x90 && d2 > 0) {
     synth.noteOn(ch, d1, d2);
-    if (!notTercatat.has(d1)) {
+    if (d1 === 57) {
+      catat("A2 BUNYI vel " + d2);
+    } else if (!notTercatat.has(d1)) {
       notTercatat.add(d1);
       catat("NOT " + namaNot(d1) + " (" + d1 + ") vel " + d2);
     }
