@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi Tes</title>
+<title>Modul Sampling Versi 11</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,12 +11,12 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi Tes</h2>
+<h2>Modul Sampling Versi 11</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
-<button id="pilih">1. Pilih SF2 Drum420</button>
+<button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
 <button id="tampil">3. Tampilkan Catatan</button>
-<div id="log">Siap. Pilih SF2 drum420 dulu, terus Hubungkan MIDI.</div>
+<div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
 
 <script type="module">
 const logEl = document.getElementById('log');
@@ -24,15 +24,13 @@ function log(t){ logEl.textContent += "\n" + t; }
 window.onerror = (m) => log("ERROR: " + m);
 
 const catatan = [];
-let jumlahNot = 0;
 function catat(t){ if (catatan.length < 5000) catatan.push(t); }
 document.getElementById('tampil').onclick = () => {
-  logEl.textContent = "Jumlah not masuk: " + jumlahNot + "\n" +
-    (catatan.length ? catatan.join("\n") : "Tidak ada kode MSB LSB PC yang masuk.");
+  logEl.textContent = catatan.length ? catatan.join("\n") : "Catatan kosong.";
 };
 
 let ctx, synth;
-const bank = {};
+const bank = {}, aktif = {};
 
 document.getElementById('pilih').onclick = () =>
   document.getElementById('sf2').click();
@@ -69,7 +67,7 @@ document.getElementById('midi').onclick = async () => {
       log("MIDI masuk nyambung: " + input.name);
     }
     if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
-    else log("MIDI siap. Play style-nya, RHY2 saja yang nyala.");
+    else log("MIDI siap. Pilih ulang style-nya, terus play.");
   } catch (err) {
     log("ERROR MIDI: " + err.message);
   }
@@ -84,13 +82,25 @@ function terima(e) {
   if (hi === 0xB0 && d1 === 32) { (bank[ch] ??= [null,null])[1] = d2; return; }
   if (hi === 0xC0) {
     const b = bank[ch] || [null,null];
-    catat("Ch" + (ch+1) + " MSB " + b[0] + " LSB " + b[1] + " PC " + d1);
     bank[ch] = [null,null];
+    if (b[0] === 62 || b[0] === 63) {
+      aktif[ch] = true;
+      synth.controllerChange(ch, 0, b[0]);
+      synth.controllerChange(ch, 32, b[1]);
+      synth.programChange(ch, d1);
+      catat("Ch" + (ch+1) + " SF2 NYALA " + b[0] + "," + b[1] + "," + d1);
+    } else {
+      aktif[ch] = false;
+      synth.controllerChange(ch, 123, 0);
+      catat("Ch" + (ch+1) + " SF2 MATI " + b[0] + "," + b[1] + "," + d1);
+    }
     return;
   }
-  if (hi === 0x90 && d2 > 0) { jumlahNot++; synth.noteOn(ch, d1, d2); }
+  if (!aktif[ch]) return;
+  if (hi === 0x90 && d2 > 0) synth.noteOn(ch, d1, d2);
   else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) synth.noteOff(ch, d1);
-  else if (hi === 0xB0 && d1 !== 7) synth.controllerChange(ch, d1, d2);
+  else if (hi === 0xB0) synth.controllerChange(ch, d1, d2);
+  else if (hi === 0xE0) synth.pitchWheel(ch, (d2 << 7) | d1);
 }
 log("Script jalan. Tombol siap diklik.");
 </script>
