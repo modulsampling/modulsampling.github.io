@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 23</title>
+<title>Modul Sampling Versi 24</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,11 +11,10 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 23</h2>
+<h2>Modul Sampling Versi 24</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
-<button id="hasil">3. Hasil Ukuran</button>
 <div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
 
 <script type="module">
@@ -25,21 +24,6 @@ window.onerror = (m) => log("ERROR: " + m);
 
 let ctx, synth;
 const bank = {}, aktif = {};
-const tidur = (ms) => new Promise(r => setTimeout(r, ms));
-let nUkur = 0, totalUkur = 0, maksUkur = 0;
-
-document.getElementById('hasil').onclick = () => {
-  const rata = nUkur ? (totalUkur / nUkur) : 0;
-  logEl.textContent =
-    "HASIL UKURAN\n" +
-    "Nada terukur: " + nUkur + "\n" +
-    "MIDI ngantre rata-rata: " + rata.toFixed(1) + " ms\n" +
-    "MIDI ngantre paling lama: " + maksUkur.toFixed(1) + " ms\n" +
-    "Delay keluar suara: " +
-      Math.round((ctx.outputLatency || 0) * 1000) + " ms\n" +
-    "Delay buffer: " + Math.round((ctx.baseLatency || 0) * 1000) + " ms\n" +
-    "Sample rate: " + ctx.sampleRate;
-};
 
 document.getElementById('pilih').onclick = () =>
   document.getElementById('sf2').click();
@@ -51,40 +35,31 @@ document.getElementById('sf2').onchange = async (e) => {
     log("Memuat library ...");
     const lib = await import("https://esm.sh/spessasynth_lib");
     log("Memuat " + file.name + " ...");
-    ctx = new AudioContext({ latencyHint: 0, sampleRate: 48000 });
+    ctx = new AudioContext({ latencyHint: "interactive" });
     await ctx.audioWorklet.addModule(
       "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
-    synth = new lib.WorkletSynthesizer(ctx);
+    synth = new lib.WorkletSynthesizer(ctx, { eventsEnabled: false });
     synth.connect(ctx.destination);
     await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), "main");
     await synth.isReady;
     await ctx.resume();
-    log("SF2 termuat. Memanaskan sample, tunggu ...");
-    await panaskan();
-    log("Sample panas. Sekarang Hubungkan MIDI.");
+    for (const ch of [8, 9, 10]) {
+      synth.controllerChange(ch, 0, 62);
+      synth.controllerChange(ch, 32, 0);
+      synth.programChange(ch, 2);
+      synth.controllerChange(ch, 91, 0);
+      synth.controllerChange(ch, 93, 0);
+      aktif[ch] = true;
+    }
+    log("SF2 siap, channel drum sudah disiapkan.");
+    log("Delay keluar: " + Math.round((ctx.outputLatency||0)*1000) +
+        " ms, buffer: " + Math.round((ctx.baseLatency||0)*1000) +
+        " ms, sample rate: " + ctx.sampleRate);
+    log("Sekarang Hubungkan MIDI, terus langsung play.");
   } catch (err) {
     log("ERROR SF2: " + err.message);
   }
 };
-
-async function panaskan() {
-  const ch = 9;
-  synth.controllerChange(ch, 0, 62);
-  synth.controllerChange(ch, 32, 0);
-  synth.programChange(ch, 2);
-  synth.controllerChange(ch, 7, 0);
-  for (const vel of [40, 90, 127]) {
-    for (let n = 27; n <= 87; n += 10) {
-      for (let i = 0; i < 10 && n + i <= 87; i++)
-        synth.noteOn(ch, n + i, vel);
-      await tidur(80);
-      for (let i = 0; i < 10 && n + i <= 87; i++)
-        synth.noteOff(ch, n + i);
-    }
-  }
-  synth.controllerChange(ch, 123, 0);
-  synth.controllerChange(ch, 7, 127);
-}
 
 document.getElementById('midi').onclick = async () => {
   try {
@@ -97,7 +72,7 @@ document.getElementById('midi').onclick = async () => {
       log("MIDI masuk nyambung: " + input.name);
     }
     if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
-    else log("MIDI siap. Pilih ulang style, play 10 detik, stop, klik Hasil Ukuran.");
+    else log("MIDI siap. Langsung play style-nya.");
   } catch (err) {
     log("ERROR MIDI: " + err.message);
   }
@@ -120,19 +95,14 @@ function terima(e) {
       synth.programChange(ch, d1);
       synth.controllerChange(ch, 91, 0);
       synth.controllerChange(ch, 93, 0);
-    } else {
+    } else if (b[0] !== null) {
       aktif[ch] = false;
       synth.controllerChange(ch, 123, 0);
     }
     return;
   }
   if (!aktif[ch]) return;
-  if (hi === 0x90 && d2 > 0) {
-    const antre = performance.now() - e.timeStamp;
-    nUkur++; totalUkur += antre;
-    if (antre > maksUkur) maksUkur = antre;
-    synth.noteOn(ch, d1, d2);
-  }
+  if (hi === 0x90 && d2 > 0) synth.noteOn(ch, d1, d2);
   else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
     if (d1 === 57) return;
     synth.noteOff(ch, d1);
