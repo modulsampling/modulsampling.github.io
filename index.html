@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 17</title>
+<title>Modul Sampling Versi 18</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
@@ -11,7 +11,7 @@ button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 17</h2>
+<h2>Modul Sampling Versi 18</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
@@ -90,6 +90,8 @@ function terima(e) {
       synth.controllerChange(ch, 0, b[0]);
       synth.controllerChange(ch, 32, b[1]);
       synth.programChange(ch, d1);
+      synth.controllerChange(ch, 91, 0);
+      synth.controllerChange(ch, 93, 0);
       catat("Ch" + (ch+1) + " SF2 NYALA " + b[0] + "," + b[1] + "," + d1);
     } else {
       aktif[ch] = false;
@@ -104,7 +106,10 @@ function terima(e) {
     if (d1 === 57) return;
     synth.noteOff(ch, d1);
   }
-  else if (hi === 0xB0) synth.controllerChange(ch, d1, d2);
+  else if (hi === 0xB0) {
+    if (d1 === 91 || d1 === 93) return;
+    synth.controllerChange(ch, d1, d2);
+  }
   else if (hi === 0xE0) synth.pitchWheel(ch, (d2 << 7) | d1);
 }
 log("Script jalan. Tombol siap diklik.");
