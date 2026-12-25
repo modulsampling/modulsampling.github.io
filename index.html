@@ -3,19 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modul Sampling Versi 24</title>
+<title>Modul Sampling Versi 27 Ngebut</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:20px}
 button{font-size:20px;padding:14px 22px;margin:8px;border-radius:10px;border:0}
-#log{text-align:left;white-space:pre-wrap;background:#222;padding:12px;border-radius:10px;min-height:200px}
+#log{text-align:left;white-space:pre-wrap;background:#222;padding:12px;border-radius:10px;min-height:160px}
 </style>
 </head>
 <body>
-<h2>Modul Sampling Versi 24</h2>
+<h2>Modul Sampling Versi 27 Ngebut</h2>
 <input type="file" id="sf2" accept=".sf2" style="display:none">
 <button id="pilih">1. Pilih SF2</button>
 <button id="midi">2. Hubungkan MIDI</button>
-<div id="log">Siap. Pilih SF2 dulu, terus Hubungkan MIDI.</div>
+<div id="log">Siap. Pilih SF2, Hubungkan MIDI, play bareng piano.</div>
 
 <script type="module">
 const logEl = document.getElementById('log');
@@ -35,7 +35,7 @@ document.getElementById('sf2').onchange = async (e) => {
     log("Memuat library ...");
     const lib = await import("https://esm.sh/spessasynth_lib");
     log("Memuat " + file.name + " ...");
-    ctx = new AudioContext({ latencyHint: "interactive" });
+    ctx = new AudioContext({ latencyHint: 0, sampleRate: 48000 });
     await ctx.audioWorklet.addModule(
       "https://cdn.jsdelivr.net/npm/spessasynth_lib/dist/spessasynth_processor.min.js");
     synth = new lib.WorkletSynthesizer(ctx, { eventsEnabled: false });
@@ -51,11 +51,10 @@ document.getElementById('sf2').onchange = async (e) => {
       synth.controllerChange(ch, 93, 0);
       aktif[ch] = true;
     }
-    log("SF2 siap, channel drum sudah disiapkan.");
-    log("Delay keluar: " + Math.round((ctx.outputLatency||0)*1000) +
-        " ms, buffer: " + Math.round((ctx.baseLatency||0)*1000) +
-        " ms, sample rate: " + ctx.sampleRate);
-    log("Sekarang Hubungkan MIDI, terus langsung play.");
+    log("SF2 siap. Sample rate " + ctx.sampleRate +
+        ", antrean dasar " + Math.round((ctx.baseLatency||0)*1000) +
+        " ms, antrean keluar " + Math.round((ctx.outputLatency||0)*1000) + " ms.");
+    log("Sekarang Hubungkan MIDI.");
   } catch (err) {
     log("ERROR SF2: " + err.message);
   }
@@ -72,7 +71,7 @@ document.getElementById('midi').onclick = async () => {
       log("MIDI masuk nyambung: " + input.name);
     }
     if (!jumlah) log("Tidak ada MIDI. Cek kabel OTG.");
-    else log("MIDI siap. Langsung play style-nya.");
+    else log("MIDI siap. Play bareng piano dari not awal.");
   } catch (err) {
     log("ERROR MIDI: " + err.message);
   }
